@@ -139,19 +139,18 @@ async fn execute(
     } else {
         None
     };
-    // Both clients use the same public socket factory/resolver contract. Defaults and TLS settings remain upstream's.
     macro_rules! client {
-        ($kind:ty, $config:expr) => {{
-            let mut c = $config;
-            c.addr_resolver = None;
-            let mut client = <$kind>::new(c, Arc::new(ResolverManager::new()));
+        ($kind:ty, $config:expr, $dual_stack:literal $(, $primary_index:literal)?) => {{
+            let mut config = $config;
+            config.addr_resolver = None;
+            let mut client = <$kind>::new(config, Arc::new(ResolverManager::new()));
             if let Some(resolver) = resolver {
-                client.socket_factory = Arc::new(UdpSocketFactory {
+                client.socket_factory$([$primary_index])? = Arc::new(UdpSocketFactory {
                     addr: client.config.addr.clone(),
                     interface: client.config.socket_opt.bind_interface.clone(),
                     fw_mark: client.config.socket_opt.fw_mark,
                     protect_path: client.config.protect_path.clone(),
-                    try_dual_stack: true,
+                    try_dual_stack: $dual_stack,
                     resolver: resolver.clone(),
                 });
                 client.addr_resolver = resolver;
@@ -160,8 +159,8 @@ async fn execute(
         }};
     }
     match outbound {
-        OutboundCfg::ShadowQuic(c) => client!(ShadowQuicClient, c),
-        OutboundCfg::SunnyQuic(c) => client!(SunnyQuicClient, c),
+        OutboundCfg::ShadowQuic(config) => client!(ShadowQuicClient, config, true),
+        OutboundCfg::SunnyQuic(config) => client!(SunnyQuicClient, config, false, 0),
         _ => unreachable!(),
     }
 }

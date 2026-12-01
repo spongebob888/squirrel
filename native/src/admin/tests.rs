@@ -10,6 +10,37 @@ fn shadow(addr: &str, username: &str) -> Value {
         "gso":false, "zero-rtt":false})
 }
 
+async fn loopback_dns_profile(mut outbound: Value) -> (String, tokio::task::JoinHandle<()>) {
+    let dns = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let dns_addr = dns.local_addr().unwrap();
+    let dns_task = tokio::spawn(async move {
+        let mut packet = [0u8; 2048];
+        while let Ok((len, peer)) = dns.recv_from(&mut packet).await {
+            let mut end = 12;
+            while end < len && packet[end] != 0 {
+                end += packet[end] as usize + 1;
+            }
+            end += 5;
+            if end > len {
+                continue;
+            }
+            let ipv4 = packet[end - 4..end - 2] == [0, 1];
+            let mut reply = packet[..2].to_vec();
+            reply.extend_from_slice(&[0x81, 0x80, 0, 1, 0, u8::from(ipv4), 0, 0, 0, 0]);
+            reply.extend_from_slice(&packet[12..end]);
+            if ipv4 {
+                reply.extend_from_slice(&[0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 127, 0, 0, 1]);
+            }
+            let _ = dns.send_to(&reply, peer).await;
+        }
+    });
+    outbound["addr-resolver"] = json!("bootstrap");
+    let text = json!({"outbounds":[outbound], "dns":[{"tag":"bootstrap", "type":"dns-udp",
+        "bind-addr":"192.0.2.1:53", "upstream":dns_addr}]})
+    .to_string();
+    (text, dns_task)
+}
+
 #[test]
 fn discovery_exposes_only_supported_targets_without_credentials() {
     let text = json!({"outbounds":[shadow("127.0.0.1:9", "admin"),
@@ -115,36 +146,8 @@ fn remote_commands_work_against_loopback_shadowquic_without_starting_vpn() {
             json!(["admin"])
         );
         // Resolve the admin host through its configured backend, without binding the profile's listener.
-        let dns = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-        let dns_addr = dns.local_addr().unwrap();
-        let dns_task = tokio::spawn(async move {
-            let mut packet = [0u8; 2048];
-            while let Ok((len, peer)) = dns.recv_from(&mut packet).await {
-                let mut end = 12;
-                while end < len && packet[end] != 0 {
-                    end += packet[end] as usize + 1;
-                }
-                end += 5;
-                if end > len {
-                    continue;
-                }
-                let ipv4 = packet[end - 4..end - 2] == [0, 1];
-                let mut reply = packet[..2].to_vec();
-                reply.extend_from_slice(&[0x81, 0x80, 0, 1, 0, u8::from(ipv4), 0, 0, 0, 0]);
-                reply.extend_from_slice(&packet[12..end]);
-                if ipv4 {
-                    reply.extend_from_slice(&[
-                        0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 127, 0, 0, 1,
-                    ]);
-                }
-                let _ = dns.send_to(&reply, peer).await;
-            }
-        });
-        let mut custom = shadow(&format!("admin.test:{port}"), "admin");
-        custom["addr-resolver"] = json!("bootstrap");
-        let custom = json!({"outbounds":[custom], "dns":[{"tag":"bootstrap", "type":"dns-udp",
-            "bind-addr":"192.0.2.1:53", "upstream":dns_addr}]})
-        .to_string();
+        let (custom, dns_task) =
+            loopback_dns_profile(shadow(&format!("admin.test:{port}"), "admin")).await;
         assert_eq!(
             tokio::time::timeout(
                 Duration::from_secs(5),
@@ -212,7 +215,7 @@ fn remote_commands_work_against_loopback_shadowquic_without_starting_vpn() {
 }
 
 #[test]
-fn remote_commands_work_against_loopback_sunnyquic_with_verified_tls() {
+fn remote_commands_work_against_loopback_sunnyquic_with_verified_tls_and_custom_dns() {
     use shadowquic::{config::SunnyQuicServerCfg, sunnyquic::inbound::SunnyQuicServer};
     struct Cleanup(std::path::PathBuf);
     impl Drop for Cleanup {
@@ -261,10 +264,10 @@ fn remote_commands_work_against_loopback_sunnyquic_with_verified_tls() {
         .await
         .unwrap();
         server.init().await.unwrap();
-        let mut outbound = shadow(&addr, "admin");
+        let mut outbound = shadow(&format!("admin.test:{port}"), "admin");
         outbound["type"] = json!("sunnyquic");
         outbound["cert-path"] = json!(cert_path);
-        let text = profile(outbound);
+        let (text, dns_task) = loopback_dns_profile(outbound).await;
         let call = |operation: &'static str, user: &'static str, password: &'static str| {
             let cfg = parse(&text).unwrap();
             async move {
@@ -292,6 +295,8 @@ fn remote_commands_work_against_loopback_sunnyquic_with_verified_tls() {
         call("clear-stats", "", "").await.unwrap();
         call("kill-conn", "alice", "").await.unwrap();
         call("remove-user", "alice", "").await.unwrap();
+        dns_task.abort();
+        let _ = dns_task.await;
         server.shutdown().await.unwrap();
     });
     runtime.shutdown_timeout(Duration::from_secs(1));
