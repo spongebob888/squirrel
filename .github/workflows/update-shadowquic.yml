@@ -1,0 +1,82 @@
+name: Update ShadowQUIC
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['native/Cargo.toml']
+  pull_request:
+    branches: [main]
+    paths: ['native/Cargo.toml', 'native/Cargo.lock']
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency:
+      group: update-shadowquic
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Select the next stable release and bump versions
+        id: versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api --paginate --slurp 'repos/spongebob888/shadowquic/releases?per_page=100' \
+            > "$RUNNER_TEMP/shadowquic-releases.json"
+          python3 scripts/update-shadowquic.py "$RUNNER_TEMP/shadowquic-releases.json" >> "$GITHUB_OUTPUT"
+
+      - name: Refresh and verify Cargo.lock
+        if: steps.versions.outputs.shadowquic_tag != ''
+        env:
+          CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+        run: |
+          cargo update --manifest-path native/Cargo.toml --package shadowquic
+          python3 scripts/prepare-core.py
+          git diff --check
+
+      - name: Open or refresh the update pull request
+        if: steps.versions.outputs.shadowquic_tag != ''
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
+        with:
+          branch: automation/shadowquic-${{ steps.versions.outputs.shadowquic_tag }}
+          add-paths: |
+            app/build.gradle.kts
+            native/Cargo.toml
+            native/Cargo.lock
+          commit-message: 'build: bump ShadowQUIC to ${{ steps.versions.outputs.shadowquic_tag }} and Squirrel to ${{ steps.versions.outputs.squirrel_version }}'
+          title: 'Bump ShadowQUIC to ${{ steps.versions.outputs.shadowquic_tag }} and Squirrel to ${{ steps.versions.outputs.squirrel_version }}'
+          body: |
+            Updates to [ShadowQUIC ${{ steps.versions.outputs.shadowquic_tag }}](https://github.com/spongebob888/shadowquic/releases/tag/${{ steps.versions.outputs.shadowquic_tag }}) and bumps the Squirrel patch version and Android fallback version code.
+
+            Approve the pull request's workflow run if GitHub prompts you, and check the Rust test result before merging.
+
+            The next upstream release is queued after this update merges into `main`.
+
+  validate:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'automation/shadowquic-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Test the updated native dependency
+        env:
+          CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+        run: cargo +stable test --manifest-path native/Cargo.toml --locked
