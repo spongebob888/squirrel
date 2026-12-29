@@ -18,8 +18,8 @@ android {
         applicationId = "dev.squirrel.vpn"
         minSdk = 26
         targetSdk = 36
-        versionCode = System.getenv("SQUIRREL_VERSION_CODE")?.toInt() ?: 8
-        versionName = System.getenv("SQUIRREL_VERSION_NAME") ?: "0.1.7"
+        versionCode = System.getenv("SQUIRREL_VERSION_CODE")?.toInt() ?: 9
+        versionName = System.getenv("SQUIRREL_VERSION_NAME") ?: "0.1.8"
         ndk { abiFilters += (System.getenv("ANDROID_ABIS") ?: "arm64-v8a,x86_64").split(",") }
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
     }
