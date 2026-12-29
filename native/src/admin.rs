@@ -152,6 +152,7 @@ async fn execute(
                     protect_path: client.config.protect_path.clone(),
                     try_dual_stack: $dual_stack,
                     resolver: resolver.clone(),
+                    addr_dns_strategy: Some(client.config.addr_dns_strategy),
                 });
                 client.addr_resolver = resolver;
             }
