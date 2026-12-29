@@ -11,7 +11,7 @@ crate-type = ["cdylib", "rlib"]
 shadowquic = { git = "https://github.com/spongebob888/shadowquic.git", tag = "v0.5.1", default-features = false, features = [
     "shadowquic-quinn",
     "sunnyquic-noq",
-    "ring",
+    "aws-lc-rs",
     "statistics",
     "tproxy",
     "mixed",
@@ -32,10 +32,10 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["r
 libc = "0.2"
 
 [dev-dependencies]
-rcgen = "0.14"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-shadowquic = { git = "https://github.com/spongebob888/shadowquic.git", tag = "v0.5.1", features = ["jemalloc"] }
+shadowquic = { git = "https://github.com/spongebob888/shadowquic.git", tag = "v0.5.1", default-features = false, features = ["jemalloc", "sniffer"] }
 tikv-jemallocator = { version = "0.6", default-features = false, features = ["stats"] }
 
 [profile.release]
