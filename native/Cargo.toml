@@ -1,6 +1,6 @@
 [package]
 name = "squirrel-core"
-version = "0.1.9"
+version = "0.1.10"
 edition = "2024"
 
 [lib]
@@ -8,7 +8,7 @@ name = "squirrel"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-shadowquic = { git = "https://github.com/spongebob888/shadowquic.git", tag = "v0.5.1", default-features = false, features = [
+shadowquic = { git = "https://github.com/spongebob888/shadowquic.git", tag = "v0.5.2", default-features = false, features = [
     "shadowquic-quinn",
     "sunnyquic-noq",
     "aws-lc-rs",
@@ -35,7 +35,7 @@ libc = "0.2"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-shadowquic = { git = "https://github.com/spongebob888/shadowquic.git", tag = "v0.5.1", default-features = false, features = ["jemalloc", "sniffer"] }
+shadowquic = { git = "https://github.com/spongebob888/shadowquic.git", tag = "v0.5.2", default-features = false, features = ["jemalloc", "sniffer"] }
 tikv-jemallocator = { version = "0.6", default-features = false, features = ["stats"] }
 
 [profile.release]

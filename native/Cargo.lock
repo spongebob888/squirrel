@@ -2390,8 +2390,8 @@ dependencies = [
 
 [[package]]
 name = "shadowquic"
-version = "0.5.1"
-source = "git+https://github.com/spongebob888/shadowquic.git?tag=v0.5.1#edc47e3c535ff061be3f7f0a8442ffd318a6bba6"
+version = "0.5.2"
+source = "git+https://github.com/spongebob888/shadowquic.git?tag=v0.5.2#72852c818eee4b17429f5a37c714afbd71dafd13"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -2458,8 +2458,8 @@ dependencies = [
 
 [[package]]
 name = "shadowquic-macros"
-version = "0.5.1"
-source = "git+https://github.com/spongebob888/shadowquic.git?tag=v0.5.1#edc47e3c535ff061be3f7f0a8442ffd318a6bba6"
+version = "0.5.2"
+source = "git+https://github.com/spongebob888/shadowquic.git?tag=v0.5.2#72852c818eee4b17429f5a37c714afbd71dafd13"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2559,7 +2559,7 @@ dependencies = [
 
 [[package]]
 name = "squirrel-core"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "jni",
  "libc",
